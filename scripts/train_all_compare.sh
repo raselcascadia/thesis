@@ -37,6 +37,8 @@ train_yolov5() {
   local model="$1" run_name="$2"
   echo "========== YOLOv5 $model =========="
   TRAIN_BACKEND=yolov5 YOLO_MODEL="$model" WEIGHTS="yolov5/${model}.pt" FINETUNE=0 \
+    BALANCE_CLASSES="${BALANCE_CLASSES:-1}" IMAGE_WEIGHTS="${IMAGE_WEIGHTS:-1}" \
+    CLOSE_MOSAIC="${CLOSE_MOSAIC:-15}" HYP_FILE="${HYP_FILE:-data/hyps/hyp.fabric-balanced.yaml}" \
     RUN_NAME="$run_name" IMG_SIZE="$IMG_SIZE" EPOCHS="$EPOCHS" PATIENCE="$PATIENCE" \
     BATCH_SIZE="$BATCH_SIZE" WORKERS="$WORKERS" CACHE="$CACHE" DEVICE="$DEVICE" DFAB_DIR="$DFAB_DIR" \
     bash "$REPO_DIR/scripts/train.sh"
@@ -49,6 +51,8 @@ train_yolov8() {
   local model="${1:-yolov8n}" run_name="${2:-fabric_yolov8n_${IMG_SIZE}_compare}"
   echo "========== Ultralytics $model =========="
   YOLO_MODEL="$model" WEIGHTS="${model}.pt" RUN_NAME="$run_name" \
+    BALANCE_CLASSES="${BALANCE_CLASSES:-1}" CLS_PW="${CLS_PW:-0.5}" \
+    COPY_PASTE="${COPY_PASTE:-0.25}" MOSAIC="${MOSAIC:-0.85}" CLOSE_MOSAIC="${CLOSE_MOSAIC:-15}" \
     IMG_SIZE="$IMG_SIZE" EPOCHS="$EPOCHS" PATIENCE="$PATIENCE" \
     BATCH_SIZE="$BATCH_SIZE" WORKERS="$WORKERS" CACHE="$CACHE" DEVICE="$DEVICE" \
     DFAB_DIR="$DFAB_V8_DIR" REPO_DIR="$REPO_DIR" PYTHON="$PYTHON" \

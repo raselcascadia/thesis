@@ -1,0 +1,31 @@
+# Fabric defects — tuned for severe class imbalance (oil spot ~65%, Fly Yarn ~9%).
+# Based on: focal loss, inverse-freq cls_pw, image reweighting, copy-paste for rare classes.
+# Use with: BALANCE_CLASSES=1 IMAGE_WEIGHTS=1 HYP_FILE=data/hyps/hyp.fabric-balanced.yaml
+lr0: 0.01
+lrf: 0.01
+momentum: 0.937
+weight_decay: 0.0005
+warmup_epochs: 3.0
+warmup_momentum: 0.8
+warmup_bias_lr: 0.1
+box: 0.05
+cls: 0.8
+cls_pw: 1.0
+obj: 1.0
+obj_pw: 1.0
+iou_t: 0.20
+anchor_t: 4.0
+fl_gamma: 2.0
+hsv_h: 0.015
+hsv_s: 0.6
+hsv_v: 0.5
+degrees: 5.0
+translate: 0.15
+scale: 0.7
+shear: 2.0
+perspective: 0.0
+flipud: 0.0
+fliplr: 0.5
+mosaic: 0.85
+mixup: 0.05
+copy_paste: 0.25

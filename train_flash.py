@@ -439,7 +439,7 @@ _TRAIN_TIMEOUT_MS = 4 * 60 * 60 * 1000
 _FLASH_ENV = _flash_env()
 
 # Bump when changing worker logic — confirm this string appears in RunPod logs after deploy.
-TRAIN_FLASH_BUILD = "20260613f"
+TRAIN_FLASH_BUILD = "20260613g"
 
 # yolov5 uses np.trapz (removed in numpy 2.0). Pin last 1.x — RunPod image ships numpy 2.x.
 _NUMPY_PIN = "numpy==1.26.4"

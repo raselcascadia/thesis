@@ -29,7 +29,9 @@ FAST_TRAIN="${FAST_TRAIN:-0}"
 YOLO_MODEL="${YOLO_MODEL:-yolov5n}"
 MERGE_VAL_FRACTION="${MERGE_VAL_FRACTION:-0.10}"
 COS_LR="${COS_LR:-0}"
+BALANCE_CLASSES="${BALANCE_CLASSES:-1}"
 IMAGE_WEIGHTS="${IMAGE_WEIGHTS:-0}"
+CLOSE_MOSAIC="${CLOSE_MOSAIC:-15}"
 FINETUNE="${FINETUNE:-0}"
 
 resolve_weights() {
@@ -71,6 +73,8 @@ resolve_hyp() {
   weights="$(resolve_weights)"
   if [[ "$FINETUNE" == "1" || "$weights" == *"/best.pt" || "$weights" == *"/last.pt" ]]; then
     echo "$REPO_DIR/data/hyps/hyp.fabric-finetune.yaml"
+  elif [[ "$BALANCE_CLASSES" == "1" ]]; then
+    echo "$REPO_DIR/data/hyps/hyp.fabric-balanced.yaml"
   else
     echo "$REPO_DIR/data/hyps/hyp.fabric-scratch.yaml"
   fi
@@ -96,12 +100,14 @@ EOF
 if [[ "$FAST_TRAIN" == "1" ]]; then
   BATCH_SIZE="${BATCH_SIZE:--1}"
   WORKERS="${WORKERS:-4}"
-  IMAGE_WEIGHTS=0
+fi
+if [[ "$BALANCE_CLASSES" == "1" ]]; then
+  IMAGE_WEIGHTS=1
 fi
 
 echo "weights=$WEIGHTS"
 echo "hyp=$HYP_PATH"
-echo "MERGE_VAL_FRACTION=$MERGE_VAL_FRACTION"
+echo "BALANCE_CLASSES=$BALANCE_CLASSES IMAGE_WEIGHTS=$IMAGE_WEIGHTS CLOSE_MOSAIC=$CLOSE_MOSAIC"
 echo "batch=$BATCH_SIZE workers=$WORKERS cache=$CACHE image_weights=$IMAGE_WEIGHTS"
 
 cd "$REPO_DIR/yolov5"
@@ -136,6 +142,9 @@ if [[ "$COS_LR" == "1" ]]; then
 fi
 if [[ "$IMAGE_WEIGHTS" == "1" ]]; then
   TRAIN_ARGS+=(--image-weights)
+fi
+if [[ -n "${CLOSE_MOSAIC:-}" && "$CLOSE_MOSAIC" -gt 0 ]]; then
+  TRAIN_ARGS+=(--close-mosaic "$CLOSE_MOSAIC")
 fi
 
 "$PYTHON" train.py "${TRAIN_ARGS[@]}"
