@@ -1,0 +1,14 @@
+[
+  {
+    "backend": "/app/runs/compare/all_models_summary.json",
+    "model": "yolov5",
+    "run_name": "yolov5n",
+    "best_pt": "fabric_yolov5n_320_compare"
+  },
+  {
+    "backend": "/app/runs/compare/all_models_summary.json",
+    "model": "yolov5",
+    "run_name": "yolov5s",
+    "best_pt": "fabric_yolov5s_320_compare"
+  }
+]
