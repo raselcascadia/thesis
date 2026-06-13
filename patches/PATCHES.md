@@ -11,5 +11,6 @@ Applied on top of YOLOv5 v6.2 in `yolov5/`:
 | `utils/autoanchor.py` | `dtype=torch.float32` for MPS/CUDA anchor tensors |
 | `utils/plots.py` | `pil_text_size()` using `font.getbbox` (Pillow ≥10) |
 | `utils/general.py` | `check_font()` — do not crash if Arial.ttf download fails (RunPod network) |
+| `train.py` | `check_requirements(exclude=('torch', 'torchvision'))` — avoid pip torch upgrade on worker |
 
 RunPod uses **CUDA**; MPS-specific fixes are harmless there.

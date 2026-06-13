@@ -45,6 +45,8 @@ resolve_results_subdir() {
     echo "$RESULTS_SUBDIR"
   elif [[ -f "$root/train_flash.py" ]]; then
     echo "results"
+  elif [[ -f "$root/runpod/fabric-yolo-compare/train_flash.py" ]]; then
+    echo "runpod/fabric-yolo-compare/results"
   elif [[ -d "$root/runpod/fabric-yolo-compare" ]]; then
     echo "runpod/fabric-yolo-compare/results"
   else
@@ -56,8 +58,8 @@ collect_src() {
   local label="$1"
   local path="$2"
   if [[ -e "$path" ]]; then
-    echo "  found $label: $path"
-    echo "$path"
+    echo "  found $label: $path" >&2
+    printf '%s\n' "$path"
   fi
 }
 
@@ -75,7 +77,7 @@ mapfile -t CANDIDATES < <(
       "$APP_DIR/yolov5/runs/train/fabric_yolov5n_"* \
       "$APP_DIR/yolov5/runs/train/fabric_yolov5s_"* \
       "$APP_DIR/runs/yolov8/fabric_yolov8n_"*; do
-      [[ -d "$run" ]] && echo "$run"
+      [[ -d "$run" ]] && printf '%s\n' "$run"
     done
   } | sort -u
 )
@@ -109,6 +111,7 @@ mkdir -p "$DEST"
 
 echo "==> Copy into $RESULTS_SUBDIR/$DEST_NAME"
 for src in "${CANDIDATES[@]}"; do
+  [[ -n "$src" && -e "$src" ]] || { echo "  skip missing: $src" >&2; continue; }
   base="$(basename "$src")"
   if [[ -d "$src" ]]; then
     rsync -a --exclude='*.cache' "$src/" "$DEST/$base/"
