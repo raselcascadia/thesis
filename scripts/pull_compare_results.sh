@@ -2,9 +2,9 @@
 # Pull compare results from GitHub after push_compare_results.sh (run on Mac).
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
-RESULTS_DIR="$REPO_ROOT/runpod/fabric-yolo-compare/results/latest"
-MODELS_DIR="$REPO_ROOT/runpod/fabric-yolo-compare/models"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RESULTS_DIR="$REPO_ROOT/results/latest"
+MODELS_DIR="$REPO_ROOT/models"
 
 cd "$REPO_ROOT"
 git pull origin "${GIT_BRANCH:-main}"

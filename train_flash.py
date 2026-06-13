@@ -439,7 +439,7 @@ _TRAIN_TIMEOUT_MS = 4 * 60 * 60 * 1000
 _FLASH_ENV = _flash_env()
 
 # Bump when changing worker logic — confirm this string appears in RunPod logs after deploy.
-TRAIN_FLASH_BUILD = "20260530n"
+TRAIN_FLASH_BUILD = "20260613f"
 
 # yolov5 uses np.trapz (removed in numpy 2.0). Pin last 1.x — RunPod image ships numpy 2.x.
 _NUMPY_PIN = "numpy==1.26.4"
@@ -478,6 +478,11 @@ _TRAIN_DEPS = [
     "onnx>=1.12.0,<1.18",
     "onnxruntime>=1.15.0",
     "onnx-simplifier>=0.4.1",
+    "polars>=0.20",
+]
+
+_TRAIN_DEPS_ULTRA = [
+    "ultralytics>=8.3.0",
 ]
 
 
@@ -561,29 +566,42 @@ print(int(torch.cuda.is_available()))
 """
 
 
-def _verify_torch_stack(sys_executable: str) -> None:
+def _verify_torch_stack(sys_executable: str, *, require_cuda: bool = False) -> None:
     out = _py_run(sys_executable, _TORCH_STACK_CHECK)
     torch_version, tv_version, cuda_ok = out.splitlines()
     print(
         f"torch {torch_version} cuda={cuda_ok == '1'} torchvision {tv_version}",
         flush=True,
     )
+    if require_cuda and cuda_ok != "1":
+        raise RuntimeError(
+            f"CUDA not available (torch {torch_version}). "
+            "Worker GPU driver may be incompatible with the installed torch build."
+        )
 
 
-def _ensure_torchvision(sys_executable: str) -> None:
-    """Install torchvision matching the worker's preinstalled torch."""
+# cu124 wheels for RunPod Flash (py3.12). Try pairs in order until CUDA works.
+_TORCH_CUDA124_INDEX = "https://download.pytorch.org/whl/cu124"
+_TORCH_CUDA124_CANDIDATES: list[tuple[str, str]] = [
+    ("2.4.1", "0.19.1"),
+    ("2.5.1", "0.20.1"),
+    ("2.6.0", "0.21.0"),
+]
+
+
+def _cuda_available(sys_executable: str) -> bool:
+    try:
+        out = _py_run(sys_executable, "import torch; print(int(torch.cuda.is_available()))")
+        return out.strip() == "1"
+    except RuntimeError:
+        return False
+
+
+def _install_torch_pair(sys_executable: str, torch_v: str, tv_v: str) -> None:
     import subprocess
 
-    torch_version = _py_run(sys_executable, "import torch; print(torch.__version__)")
-    tv_version = _torchvision_for_torch(torch_version)
-    index_url = _pytorch_wheel_index(torch_version)
-    print(
-        f"==> install torchvision {tv_version} for torch {torch_version} "
-        f"(index {index_url})",
-        flush=True,
-    )
     subprocess.run(
-        [sys_executable, "-m", "pip", "uninstall", "-y", "torchvision"],
+        [sys_executable, "-m", "pip", "uninstall", "-y", "torch", "torchvision"],
         check=False,
         capture_output=True,
     )
@@ -594,45 +612,54 @@ def _ensure_torchvision(sys_executable: str) -> None:
             "pip",
             "install",
             "-q",
-            f"torchvision=={tv_version}",
-            "--no-deps",
+            f"torch=={torch_v}",
+            f"torchvision=={tv_v}",
             "--index-url",
-            index_url,
+            _TORCH_CUDA124_INDEX,
         ],
         check=True,
     )
 
-    try:
-        _verify_torch_stack(sys_executable)
-        return
-    except RuntimeError as first_err:
-        err_text = str(first_err).lower()
-        if "numpy" in err_text or "dtype size changed" in err_text:
-            print("==> torch stack failed on numpy — repinning numpy", flush=True)
-            _ensure_numpy(sys_executable, label="repin after numpy conflict")
-            try:
-                _verify_torch_stack(sys_executable)
-                return
-            except RuntimeError:
-                pass
 
-        print("==> reinstall torch+torchvision pair from PyTorch index", flush=True)
-        subprocess.run(
-            [
-                sys_executable,
-                "-m",
-                "pip",
-                "install",
-                "-q",
-                "torch",
-                f"torchvision=={tv_version}",
-                "--index-url",
-                index_url,
-            ],
-            check=True,
-        )
-        _ensure_numpy(sys_executable, label="repin after torch reinstall")
-        _verify_torch_stack(sys_executable)
+def _ensure_torch_worker(sys_executable: str) -> None:
+    """Install torch+torchvision cu124 on RunPod Flash (ignore broken cu130 preinstall)."""
+    import subprocess
+
+    print("==> Flash worker: always install torch+torchvision from cu124 index", flush=True)
+    last_err: Exception | None = None
+    for torch_v, tv_v in _TORCH_CUDA124_CANDIDATES:
+        try:
+            print(
+                f"==> install torch {torch_v} + torchvision {tv_v} ({_TORCH_CUDA124_INDEX})",
+                flush=True,
+            )
+            _install_torch_pair(sys_executable, torch_v, tv_v)
+            _ensure_numpy(sys_executable, label="repin after torch install")
+            _verify_torch_stack(sys_executable, require_cuda=True)
+            return
+        except (subprocess.CalledProcessError, RuntimeError) as exc:
+            last_err = exc
+            print(f"==> torch pair {torch_v}/{tv_v} failed: {exc}", flush=True)
+
+    raise RuntimeError(
+        f"Could not install CUDA torch on worker after {len(_TORCH_CUDA124_CANDIDATES)} attempts. "
+        f"Last error: {last_err}"
+    )
+
+
+def _ensure_torchvision(sys_executable: str) -> None:
+    """Deprecated — use _ensure_torch_worker."""
+    _ensure_torch_worker(sys_executable)
+
+
+def _ensure_torch_cuda(sys_executable: str) -> None:
+    """Deprecated — use _ensure_torch_worker."""
+    _ensure_torch_worker(sys_executable)
+
+
+def _pin_torch_cuda124(sys_executable: str) -> None:
+    """Deprecated — use _ensure_torch_worker."""
+    _ensure_torch_worker(sys_executable)
 
 
 @Endpoint(
@@ -688,7 +715,12 @@ def _train_fabric_yolo_body(config: dict | None = None):
             check=True,
         )
         _ensure_numpy(sys.executable, label="repin after deps")
-        _ensure_torchvision(sys.executable)
+        _ensure_torch_worker(sys.executable)
+        print("==> pip install ultralytics (--no-deps, keep pinned torch)", flush=True)
+        subprocess.run(
+            [sys.executable, "-m", "pip", "install", "-q", "--no-deps", *_TRAIN_DEPS_ULTRA],
+            check=True,
+        )
         _ensure_numpy(sys.executable, label="final pin before train")
 
     def _apply_env(updates: dict[str, str]) -> None:
@@ -754,6 +786,9 @@ def _train_fabric_yolo_body(config: dict | None = None):
             "DFAB_DIR": str(dfab_dir),
             "DFAB_V8_DIR": str(dfab_v8_dir),
             "REPO_DIR": str(repo_dir),
+            "YOLOv5_AUTOINSTALL": "false",
+            "PYTHON": sys.executable,
+            "FLASH_WORKER": "1",
         }
     )
     _apply_env(env)
@@ -872,6 +907,12 @@ def _train_fabric_yolo_body(config: dict | None = None):
         step = "setup (Roboflow only)"
         print("==> setup: download Roboflow v5 + v8, no baseline merge", flush=True)
         run_cmd(["bash", str(scripts / "setup.sh")], "setup.sh", stream=True)
+
+        # setup.sh must not pip-install ultralytics with deps (would upgrade to cu130 torch).
+        step = "re-pin torch after setup"
+        print("==> re-pin torch cu124 after setup (setup pip must not override)", flush=True)
+        _ensure_torch_worker(sys.executable)
+        _verify_torch_stack(sys.executable, require_cuda=True)
 
         step = "train all models"
         print("==> train YOLOv5n + YOLOv5s + YOLOv8n", flush=True)

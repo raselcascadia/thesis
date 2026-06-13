@@ -14,6 +14,9 @@ if [[ -f "$REPO_DIR/.env" ]]; then
   set +a
 fi
 
+# Prevent yolov5/train.py from pip-upgrading torch to an incompatible CUDA build.
+export YOLOv5_AUTOINSTALL="${YOLOv5_AUTOINSTALL:-false}"
+
 IMG_SIZE="${IMG_SIZE:-320}"
 BATCH_SIZE="${BATCH_SIZE:--1}"
 EPOCHS="${EPOCHS:-120}"
@@ -53,13 +56,16 @@ resolve_weights() {
 }
 
 resolve_hyp() {
-  if [[ -n "${HYP_FILE:-}" && -f "$HYP_FILE" ]]; then
-    echo "$HYP_FILE"
-    return
-  fi
-  if [[ -n "${HYP_FILE:-}" && -f "$REPO_DIR/$HYP_FILE" ]]; then
-    echo "$REPO_DIR/$HYP_FILE"
-    return
+  if [[ -n "${HYP_FILE:-}" ]]; then
+    if [[ -f "$REPO_DIR/$HYP_FILE" ]]; then
+      echo "$REPO_DIR/$HYP_FILE"
+      return
+    fi
+    if [[ -f "$HYP_FILE" ]]; then
+      echo "$(cd "$(dirname "$HYP_FILE")" && pwd)/$(basename "$HYP_FILE")"
+      return
+    fi
+    echo "WARN: HYP_FILE not found ($HYP_FILE); using default hyp" >&2
   fi
   local weights
   weights="$(resolve_weights)"
@@ -100,6 +106,15 @@ echo "batch=$BATCH_SIZE workers=$WORKERS cache=$CACHE image_weights=$IMAGE_WEIGH
 
 cd "$REPO_DIR/yolov5"
 
+PYTHON="${PYTHON:-python3}"
+
+"$PYTHON" - <<'PY'
+import torch
+print(f"pre-train torch={torch.__version__} cuda={torch.cuda.is_available()}")
+if not torch.cuda.is_available():
+    raise SystemExit("CUDA not available before yolov5 train — aborting")
+PY
+
 TRAIN_ARGS=(
   --img "$IMG_SIZE"
   --batch "$BATCH_SIZE"
@@ -123,7 +138,7 @@ if [[ "$IMAGE_WEIGHTS" == "1" ]]; then
   TRAIN_ARGS+=(--image-weights)
 fi
 
-python3 train.py "${TRAIN_ARGS[@]}"
+"$PYTHON" train.py "${TRAIN_ARGS[@]}"
 
 echo ""
 echo "Training finished. Best weights:"

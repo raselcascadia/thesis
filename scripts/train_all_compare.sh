@@ -15,6 +15,7 @@ CACHE="${CACHE:-ram}"
 DEVICE="${DEVICE:-0}"
 DFAB_DIR="${DFAB_DIR:-/workspace/data/dfab-v5}"
 DFAB_V8_DIR="${DFAB_V8_DIR:-/workspace/data/dfab-v8}"
+PYTHON="${PYTHON:-python3}"
 
 mkdir -p "$REPO_DIR/models" "$REPO_DIR/runs/compare"
 SUMMARY="$REPO_DIR/runs/compare/all_models_summary.json"
@@ -23,7 +24,7 @@ echo "[]" > "$SUMMARY"
 bash "$REPO_DIR/scripts/ensure_yolo_fonts.sh"
 
 append_summary() {
-  python3 - "$SUMMARY" "$1" "$2" "$3" "$4" <<'PY'
+  "$PYTHON" - "$SUMMARY" "$1" "$2" "$3" "$4" <<'PY'
 import json, sys
 path, backend, model, run_name, best = sys.argv[1:6]
 rows = json.loads(open(path).read()) if open(path).read().strip() else []
@@ -50,8 +51,8 @@ train_yolov8() {
   YOLO_MODEL="$model" WEIGHTS="${model}.pt" RUN_NAME="$run_name" \
     IMG_SIZE="$IMG_SIZE" EPOCHS="$EPOCHS" PATIENCE="$PATIENCE" \
     BATCH_SIZE="$BATCH_SIZE" WORKERS="$WORKERS" CACHE="$CACHE" DEVICE="$DEVICE" \
-    DFAB_DIR="$DFAB_V8_DIR" REPO_DIR="$REPO_DIR" \
-    python3 "$REPO_DIR/scripts/train_ultralytics.py"
+    DFAB_DIR="$DFAB_V8_DIR" REPO_DIR="$REPO_DIR" PYTHON="$PYTHON" \
+    "$PYTHON" "$REPO_DIR/scripts/train_ultralytics.py"
   local best="$REPO_DIR/runs/yolov8/$run_name/weights/best.pt"
   append_summary "$SUMMARY" ultralytics "$model" "$run_name" "$best"
 }

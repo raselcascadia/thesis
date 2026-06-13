@@ -1,24 +1,24 @@
 #!/usr/bin/env bash
-# Push fabric-yolo-compare results (3 models) to GitHub using a PAT.
+# Push fabric-yolo-compare results to GitHub using a PAT.
+# Works with partial runs (e.g. YOLOv5n + YOLOv5s done, YOLOv8 failed).
 #
-# Run ON the RunPod worker after training (Flash web terminal or SSH pod):
+# Run ON the RunPod worker after training (Flash web terminal):
 #
-#   export GITHUB_TOKEN=github_pat_xxxx   # classic PAT or fine-grained with repo write
-#   export REPO_URL=https://github.com/YOUR_USER/fabric-defect.git
+#   export GITHUB_TOKEN=github_pat_xxxx
+#   export REPO_URL=https://github.com/raselcascadia/thesis.git
 #   export GIT_BRANCH=main
 #   bash /app/scripts/push_compare_results.sh
 #
-# Then on your Mac:
+# Then on your Mac (inside runpod/fabric-yolo-compare):
 #   git pull
-#   ls runpod/fabric-yolo-compare/results/latest/
+#   ls results/latest/
 #
 set -euo pipefail
 
-REPO_URL="${REPO_URL:-https://github.com/raselcascadia/thesiscode.git}"
+REPO_URL="${REPO_URL:-https://github.com/raselcascadia/thesis.git}"
 GIT_BRANCH="${GIT_BRANCH:-main}"
 APP_DIR="${APP_DIR:-/app}"
 WORK_DIR="${WORK_DIR:-/tmp/compare-push}"
-RESULTS_SUBDIR="${RESULTS_SUBDIR:-runpod/fabric-yolo-compare/results}"
 STAMP="${STAMP:-$(date -u +%Y%m%dT%H%M%SZ)}"
 DEST_NAME="${DEST_NAME:-compare_${STAMP}}"
 
@@ -29,7 +29,6 @@ if [[ -z "${GITHUB_TOKEN:-}" ]]; then
   exit 1
 fi
 
-# Parse github.com/owner/repo from REPO_URL
 if [[ "$REPO_URL" =~ github\.com[:/]([^/]+)/([^/.]+) ]]; then
   GH_OWNER="${BASH_REMATCH[1]}"
   GH_REPO="${BASH_REMATCH[2]}"
@@ -39,6 +38,19 @@ else
 fi
 
 AUTH_URL="https://${GITHUB_TOKEN}@github.com/${GH_OWNER}/${GH_REPO}.git"
+
+resolve_results_subdir() {
+  local root="$1"
+  if [[ -n "${RESULTS_SUBDIR:-}" ]]; then
+    echo "$RESULTS_SUBDIR"
+  elif [[ -f "$root/train_flash.py" ]]; then
+    echo "results"
+  elif [[ -d "$root/runpod/fabric-yolo-compare" ]]; then
+    echo "runpod/fabric-yolo-compare/results"
+  else
+    echo "results"
+  fi
+}
 
 collect_src() {
   local label="$1"
@@ -76,6 +88,13 @@ if [[ ${#CANDIDATES[@]} -eq 0 ]]; then
   exit 1
 fi
 
+HAS_V5N=0 HAS_V5S=0 HAS_V8=0
+[[ -f "$APP_DIR/models/yolov5n_best.pt" ]] && HAS_V5N=1
+[[ -f "$APP_DIR/models/yolov5s_best.pt" ]] && HAS_V5S=1
+[[ -f "$APP_DIR/models/yolov8n_best.pt" ]] && HAS_V8=1
+MODELS_FOUND=$((HAS_V5N + HAS_V5S + HAS_V8))
+echo "==> models found: yolov5n=$HAS_V5N yolov5s=$HAS_V5S yolov8n=$HAS_V8"
+
 rm -rf "$WORK_DIR"
 git clone --depth 1 -b "$GIT_BRANCH" "$AUTH_URL" "$WORK_DIR" 2>/dev/null || {
   git clone --depth 1 "$AUTH_URL" "$WORK_DIR"
@@ -83,6 +102,7 @@ git clone --depth 1 -b "$GIT_BRANCH" "$AUTH_URL" "$WORK_DIR" 2>/dev/null || {
   cd - >/dev/null
 }
 
+RESULTS_SUBDIR="$(resolve_results_subdir "$WORK_DIR")"
 DEST="$WORK_DIR/$RESULTS_SUBDIR/$DEST_NAME"
 LATEST="$WORK_DIR/$RESULTS_SUBDIR/latest"
 mkdir -p "$DEST"
@@ -97,7 +117,6 @@ for src in "${CANDIDATES[@]}"; do
   fi
 done
 
-# Write manifest
 python3 - <<PY
 import json
 from pathlib import Path
@@ -105,6 +124,12 @@ dest = Path("$DEST")
 sources = """${CANDIDATES[*]}""".split()
 manifest = {
     "stamp": "$STAMP",
+    "models": {
+        "yolov5n": bool($HAS_V5N),
+        "yolov5s": bool($HAS_V5S),
+        "yolov8n": bool($HAS_V8),
+    },
+    "partial": $MODELS_FOUND < 3,
     "sources": sources,
     "files": sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file()),
 }
@@ -126,15 +151,21 @@ if git diff --staged --quiet; then
   exit 0
 fi
 
-git commit -m "Add fabric-yolo-compare results ($DEST_NAME)"
+if [[ "$MODELS_FOUND" -lt 3 ]]; then
+  COMMIT_MSG="Add fabric-yolo-compare partial results ($DEST_NAME: ${MODELS_FOUND}/3 models)"
+else
+  COMMIT_MSG="Add fabric-yolo-compare results ($DEST_NAME)"
+fi
+
+git commit -m "$COMMIT_MSG"
 git push origin "$GIT_BRANCH"
 
 echo ""
 echo "Pushed to https://github.com/${GH_OWNER}/${GH_REPO}"
 echo "  $RESULTS_SUBDIR/$DEST_NAME/"
-echo "  $RESULTS_SUBDIR/latest/   (copy for easy pull)"
+echo "  $RESULTS_SUBDIR/latest/"
 echo ""
 echo "On your Mac:"
-echo "  cd /path/to/${GH_REPO}"
+echo "  cd runpod/fabric-yolo-compare"
 echo "  git pull origin $GIT_BRANCH"
 echo "  ls $RESULTS_SUBDIR/latest/"

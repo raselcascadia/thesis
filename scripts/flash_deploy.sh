@@ -6,8 +6,8 @@ set -euo pipefail
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_DIR"
 
-if [[ ! -f yolov5.tgz ]]; then
-  echo "==> packing yolov5.tgz (first time or after yolov5 edits)"
+if [[ ! -f yolov5.tgz ]] || [[ yolov5/train.py -nt yolov5.tgz ]]; then
+  echo "==> packing yolov5.tgz (first time or yolov5/ changed)"
   bash "$REPO_DIR/scripts/pack_yolov5.sh"
 fi
 
@@ -16,7 +16,7 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 
-TRAIN_FLASH_BUILD="20260530n"
+TRAIN_FLASH_BUILD="$(bash "$REPO_DIR/scripts/flash_build_tag.sh")"
 
 # Keep Mac build fast: skip bundling large wheels (worker pip-installs these).
 EXCLUDE=(
@@ -41,11 +41,20 @@ EXCLUDE=(
 
 echo "==> undeploy old workers (forces fresh code; ignore error if first deploy)"
 flash undeploy fabric-yolo-compare 2>/dev/null || true
-sleep 5
+sleep 15
+
+echo "==> local build tag: ${TRAIN_FLASH_BUILD} (must match RunPod log line)"
 
 echo "==> flash deploy (deps install on GPU worker, not bundled locally)"
 flash deploy --exclude "$(IFS=,; echo "${EXCLUDE[*]}")"
 
 echo ""
-echo "Wait ~60s for workers to refresh, then run: bash scripts/run_flash_train_compare.sh"
-echo "RunPod logs must show: train_flash build ${TRAIN_FLASH_BUILD:-20260529c}"
+echo "Deployed. Expected RunPod log line:"
+echo "  train_flash build ${TRAIN_FLASH_BUILD}"
+echo ""
+echo "IMPORTANT — avoid stale workers:"
+echo "  1. RunPod console → Endpoints → fabric-yolo-compare → cancel any IN_QUEUE/RUNNING jobs"
+echo "  2. Wait 90s after this deploy (not 10s)"
+echo "  3. Then: bash scripts/run_flash_train_compare.sh"
+echo ""
+echo "If logs show an OLDER build tag, the job started before deploy finished."
