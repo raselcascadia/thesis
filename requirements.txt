@@ -1,0 +1,2 @@
+# Flash build reads this file but installs deps from train_flash.py @Endpoint(dependencies=...).
+# Classic RunPod pods use requirements-runpod.txt via scripts/setup.sh.

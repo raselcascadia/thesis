@@ -1,0 +1,12 @@
+# Portable YOLO dataset config for RunPod (/workspace layout).
+# After setup, path points at merged dFab-7 + baseline train_normal.
+path: /workspace/data/dfab-v7
+train: train/images
+val: valid/images
+
+nc: 4
+names:
+  - Fly Yarn
+  - hole
+  - oil spot
+  - thread error

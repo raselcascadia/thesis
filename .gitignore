@@ -1,0 +1,40 @@
+# Flash local build (contains deploy secrets in flash_manifest.json)
+.flash/
+
+# Data (download on pod; do not commit)
+data/baseline_dataset/
+data/dfab-v7/
+data/downloads/
+*.zip
+*.tar
+*.tar.gz
+
+# Training outputs (local yolov5 checkout only)
+yolov5/runs/
+yolov5/*.pt
+yolov5/**/*.cache
+
+# Published weights (track best.pt / best.onnx; ignore other scratch files)
+models/*
+!models/README.md
+!models/*.pt
+!models/*.onnx
+
+# artifacts/train/<run>/ — full RunPod export (committed from worker script)
+
+# Flash deploy: skip yolov5/*.py import scan (needs torch/cv2 locally).
+# Patched tree is shipped as yolov5.tgz — run scripts/pack_yolov5.sh after edits.
+# (.tar.gz is excluded by Flash build; .tgz is not.)
+yolov5/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/

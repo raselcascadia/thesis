@@ -1,0 +1,19 @@
+# RunPod GPU pod deps (setup.sh). Not used by Flash build — see train_flash.py.
+numpy==1.26.4
+gdown>=5.0.0
+roboflow>=1.1.0
+PyYAML>=6.0
+opencv-python-headless>=4.8.0
+pandas>=2.0
+matplotlib>=3.7
+seaborn>=0.13
+scipy>=1.10
+tqdm>=4.65
+tensorboard>=2.14
+thop>=0.1.1
+protobuf<=3.20.3
+ipython>=8.0
+Pillow>=10.0
+onnx>=1.12.0
+onnx-simplifier>=0.4.1
+# torchvision: installed at runtime to match preinstalled torch (see train_flash.py)
